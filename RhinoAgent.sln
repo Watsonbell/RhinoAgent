@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{1DDB78D3-2DA4-4C9F-AF78-1465BAB6E394}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RhinoAgent.Core", "src\RhinoAgent.Core\RhinoAgent.Core.csproj", "{F3642E48-F5DF-4513-A4F4-9D5F4EA9501B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RhinoAgent.Plugin", "src\RhinoAgent.Plugin\RhinoAgent.Plugin.csproj", "{DE077A0E-EB69-47CE-88FE-01F0FC410D5C}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0F82E4C0-4197-4726-9CFD-51D19786FFF1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RhinoAgent.Core.Tests", "tests\RhinoAgent.Core.Tests\RhinoAgent.Core.Tests.csproj", "{60A9A7F2-3454-4972-B5BC-38FF4843D914}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RhinoAgent.Contracts", "src\RhinoAgent.Contracts\RhinoAgent.Contracts.csproj", "{0C9969D5-5014-45CE-A6D8-3F18077085C7}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F3642E48-F5DF-4513-A4F4-9D5F4EA9501B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F3642E48-F5DF-4513-A4F4-9D5F4EA9501B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F3642E48-F5DF-4513-A4F4-9D5F4EA9501B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F3642E48-F5DF-4513-A4F4-9D5F4EA9501B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DE077A0E-EB69-47CE-88FE-01F0FC410D5C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DE077A0E-EB69-47CE-88FE-01F0FC410D5C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DE077A0E-EB69-47CE-88FE-01F0FC410D5C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DE077A0E-EB69-47CE-88FE-01F0FC410D5C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{60A9A7F2-3454-4972-B5BC-38FF4843D914}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{60A9A7F2-3454-4972-B5BC-38FF4843D914}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{60A9A7F2-3454-4972-B5BC-38FF4843D914}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{60A9A7F2-3454-4972-B5BC-38FF4843D914}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0C9969D5-5014-45CE-A6D8-3F18077085C7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0C9969D5-5014-45CE-A6D8-3F18077085C7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0C9969D5-5014-45CE-A6D8-3F18077085C7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0C9969D5-5014-45CE-A6D8-3F18077085C7}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{F3642E48-F5DF-4513-A4F4-9D5F4EA9501B} = {1DDB78D3-2DA4-4C9F-AF78-1465BAB6E394}
+		{DE077A0E-EB69-47CE-88FE-01F0FC410D5C} = {1DDB78D3-2DA4-4C9F-AF78-1465BAB6E394}
+		{60A9A7F2-3454-4972-B5BC-38FF4843D914} = {0F82E4C0-4197-4726-9CFD-51D19786FFF1}
+		{0C9969D5-5014-45CE-A6D8-3F18077085C7} = {1DDB78D3-2DA4-4C9F-AF78-1465BAB6E394}
+	EndGlobalSection
+EndGlobal

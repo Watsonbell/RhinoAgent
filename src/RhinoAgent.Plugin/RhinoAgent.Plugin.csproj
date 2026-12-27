@@ -1,0 +1,86 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>RhinoAgent</AssemblyName>
+    <RootNamespace>RhinoAgent.Plugin</RootNamespace>
+    <Version>1.0.0</Version>
+    <!-- 保持 InformationalVersion 与 yak manifest 版本严格一致（不带 +git 哈希），避免 Yak 版本警告 -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TargetExt>.rhp</TargetExt>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+
+  <!-- 自动探测 Rhino 8 安装目录，亦可通过 -p:RhinoInstallDir=... 覆盖 -->
+  <PropertyGroup>
+    <RhinoInstallDir Condition="'$(RhinoInstallDir)' == '' and Exists('D:\Programs\Rhino 8\System\netcore\RhinoCommon.dll')">D:\Programs\Rhino 8</RhinoInstallDir>
+    <RhinoInstallDir Condition="'$(RhinoInstallDir)' == '' and Exists('C:\Program Files\Rhino 8\System\netcore\RhinoCommon.dll')">C:\Program Files\Rhino 8</RhinoInstallDir>
+    <RhinoNetCoreDir>$(RhinoInstallDir)\System\netcore</RhinoNetCoreDir>
+    <RhinoSystemDir>$(RhinoInstallDir)\System</RhinoSystemDir>
+    <GrasshopperDir>$(RhinoInstallDir)\Plug-ins\Grasshopper</GrasshopperDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 仅在 Default ALC 共享轻量契约程序集 (零第三方 NuGet 依赖) -->
+    <ProjectReference Include="..\RhinoAgent.Contracts\RhinoAgent.Contracts.csproj" />
+    <!-- 仅约束编译顺序；Core 及其 MCP/STJ10 依赖单独部署到 core\ 子目录并在独立 AssemblyLoadContext 加载 -->
+    <ProjectReference Include="..\RhinoAgent.Core\RhinoAgent.Core.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="RhinoCommon">
+      <HintPath>$(RhinoNetCoreDir)\RhinoCommon.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Rhino.UI">
+      <HintPath>$(RhinoNetCoreDir)\Rhino.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Eto">
+      <HintPath>$(RhinoSystemDir)\Eto.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Grasshopper">
+      <HintPath>$(GrasshopperDir)\Grasshopper.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="GH_IO">
+      <HintPath>$(GrasshopperDir)\GH_IO.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- 100% 本地内嵌离线前端资源与极简插件图标（1 KB），无任何外网 CDN 依赖 -->
+  <ItemGroup>
+    <EmbeddedResource Include="UI\Web\index.html" />
+    <EmbeddedResource Include="..\..\icon\RhinoAgent.ico" LogicalName="RhinoAgent.Plugin.icon.RhinoAgent.ico" />
+    <!-- 同时把前端作为磁盘文件输出到 ui\index.html：插件优先读取它，只更新前端时无需重装插件 -->
+    <Content Include="UI\Web\index.html" Link="ui\index.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 将 RhinoAgent.Core 及其隔离依赖复制到输出目录的 core\ 子文件夹 -->
+  <Target Name="CopyCoreRuntimeToSubfolder" AfterTargets="Build">
+    <PropertyGroup>
+      <CoreBinDir>$(MSBuildThisFileDirectory)..\RhinoAgent.Core\bin\$(Configuration)\net8.0\</CoreBinDir>
+      <PluginCoreOutDir>$(OutDir)core\</PluginCoreOutDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <CoreRuntimeFiles Include="$(CoreBinDir)*.dll;$(CoreBinDir)*.deps.json"
+                        Exclude="$(CoreBinDir)RhinoAgent.Contracts.dll" />
+    </ItemGroup>
+    <MakeDir Directories="$(PluginCoreOutDir)" />
+    <Copy SourceFiles="@(CoreRuntimeFiles)" DestinationFolder="$(PluginCoreOutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>
