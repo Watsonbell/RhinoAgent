@@ -1,5 +1,7 @@
 # RhinoAgent - Rhino 8 + Grasshopper 离线 MCP 建模插件
 
+**简体中文** | [English](README.en.md)
+
 面向 **Rhino 8**（Windows 10 / Windows 11，.NET 8）的自包含本地 AI Agent 插件，偏重**工业造型**与**结构/几何分析**，同时支持直接操控 Rhino 建模与 Grasshopper 参数化设计。
 
 > 当前版本：**v1.0.0**。可在 GitHub Releases 下载 `rhino-agent-1.0.0-rh8_30-win.yak` 离线安装，或按下方步骤从源码构建。
@@ -43,7 +45,6 @@ powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 
 - 首次从 `.yak` 切换到平铺目录时需做一次：`PlugInManager` → 卸载旧 `rhino-agent`（若仍在列表）→ 安装 `%APPDATA%\McNeel\Rhinoceros\8.0\Plug-ins\RhinoAgent\RhinoAgent.rhp`；之后每次 `-Install` 覆盖 + 重启 Rhino 即可。
 - 只改了前端时甚至无需重启：插件优先读取磁盘上的 `ui\index.html`（内嵌副本仅作兜底），覆盖该文件后重新打开面板即生效；右侧面板标签名 `Rhino Agent` 后会显示当前版本号（如 `Rhino Agent v1.0.0`），悬停可查看版本与前端来源，便于确认是否已更新。
 - `.yak` 仍会生成，供分发给他人或 `PackageManager` 离线安装；自定义插件建议使用 `-Install`。
-
 
 ## 扩展能力（v1.0.0）
 
