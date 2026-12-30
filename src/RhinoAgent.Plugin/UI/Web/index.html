@@ -681,6 +681,12 @@ button.theme-card { cursor: pointer; }
 .sess-x { background: transparent; border: none; padding: 0; cursor: pointer; }
 .sess-x:hover { color: var(--red-ink); }
 .proj.muted .proj-head { color: var(--tertiary); }
+.proj-head { cursor: grab; }
+.proj.dragging { position: relative; z-index: 3; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-md); opacity: .9; }
+.proj.dragging .proj-head, body.project-reordering .proj-head { cursor: grabbing; transition: none; }
+.proj-grip { width: 12px; height: 15px; color: var(--tertiary); flex: none; opacity: 0; transition: opacity .12s; }
+.proj-head:hover .proj-grip, .proj.dragging .proj-grip { opacity: .6; }
+body.project-reordering .proj-sessions { user-select: none; }
 
 /* ---------- main / chat / welcome ---------- */
 .main { min-height: 0; position: relative; }
@@ -729,6 +735,13 @@ button.theme-card { cursor: pointer; }
 .approval { margin: 6px 0 8px; }
 .approval .ap-title { word-break: break-word; }
 .approval .ap-actions .hint { font-size: calc(11px * var(--font-scale, 1)); color: var(--tertiary); }
+.ap-resolved {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 8px;
+  background: var(--green-tint); border: 1px solid var(--green-border); color: var(--green-ink);
+  font-size: calc(11.5px * var(--font-scale, 1)); font-weight: 600;
+}
+.ap-resolved .ic { width: 14px; height: 14px; }
+.ap-resolved.denied { background: var(--red-tint); border-color: var(--red-border); color: var(--red-ink); }
 
 /* choices */
 .choice-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
@@ -1395,6 +1408,8 @@ label.switch::after, label.switch::before { content: none !important; display: n
     recipes: [],
     pendingImages: [],
     expandedProjects: {},
+    projectOrder: [],
+    pendingRecentProjectKey: null,
     activeProjectName: "未指定项目",
     projectFolder: "",
     selectedSkillId: null,
@@ -1645,6 +1660,7 @@ label.switch::after, label.switch::before { content: none !important; display: n
     "允许执行": "Allow",
     "拒绝": "Deny",
     "等待你的确认...": "Waiting for your confirmation...",
+    "已允许": "Allowed",
     "已允许执行": "Allowed",
     "已拒绝": "Denied",
     "{0}\n悬停显示「新建项目」，点击新建/切换项目": "{0}\nHover to show \"New Project\"; click to create or switch project",
@@ -2181,6 +2197,107 @@ label.switch::after, label.switch::before { content: none !important; display: n
   const ICON_CHEV_RIGHT = `<svg class="proj-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>`;
   const ICON_FOLDER = `<svg class="ic folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
   const ICON_X = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+  const ICON_GRIP = `<svg class="proj-grip" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>`;
+
+  const PROJECT_ORDER_KEY = "rhinoagent.ui.projectOrder";
+  let suppressProjectHeadClick = false;
+
+  function projectKeyOf(entry) {
+    const folder = String(entry && entry.ProjectFolder || "").trim().toLowerCase();
+    const name = (entry && entry.ProjectName) || "未指定项目";
+    return folder + "|" + name;
+  }
+
+  function loadProjectOrder() {
+    try {
+      const raw = localStorage.getItem(PROJECT_ORDER_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && Array.isArray(saved.order)) {
+          state.projectOrder = saved.order.filter(x => typeof x === "string");
+          state.pendingRecentProjectKey = typeof saved.pendingRecent === "string" ? saved.pendingRecent : null;
+        }
+      }
+    } catch (e) { /* 存储不可用时仅本次会话生效 */ }
+  }
+
+  function saveProjectOrder() {
+    try {
+      localStorage.setItem(PROJECT_ORDER_KEY, JSON.stringify({
+        v: 1,
+        order: state.projectOrder,
+        pendingRecent: state.pendingRecentProjectKey
+      }));
+    } catch (e) { }
+  }
+
+  // 选择其它项目的对话时不立即重排，仅记录待生效的最近打开项目；
+  // 面板关闭后再次打开时才把它提到最前。
+  function markRecentProject(key) {
+    if (!key) return;
+    state.pendingRecentProjectKey = key;
+    saveProjectOrder();
+  }
+
+  function onHistoryPanelOpened() {
+    if (state.pendingRecentProjectKey) {
+      const key = state.pendingRecentProjectKey;
+      state.projectOrder = [key, ...state.projectOrder.filter(k => k !== key)];
+      state.pendingRecentProjectKey = null;
+      saveProjectOrder();
+    }
+    renderSessions();
+  }
+
+  function attachProjectDrag(head, group, list) {
+    let startY = 0;
+    let pointerId = null;
+    let dragging = false;
+
+    head.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || (e.target.closest && e.target.closest(".proj-count"))) return;
+      startY = e.clientY;
+      dragging = false;
+      pointerId = e.pointerId;
+      try { head.setPointerCapture(pointerId); } catch (err) { }
+    });
+    head.addEventListener("pointermove", (e) => {
+      if (pointerId === null || e.pointerId !== pointerId) return;
+      if (!dragging && Math.abs(e.clientY - startY) >= 6) {
+        dragging = true;
+        document.body.classList.add("project-reordering");
+        group.classList.add("dragging");
+        dismissTransientUi();
+      }
+      if (!dragging) return;
+      e.preventDefault();
+      const siblings = [...list.querySelectorAll(":scope > .proj")].filter(g => g !== group);
+      let reference = null;
+      for (const sib of siblings) {
+        const r = sib.getBoundingClientRect();
+        if (e.clientY < r.top + r.height / 2) { reference = sib; break; }
+      }
+      if (reference) {
+        if (group.nextElementSibling !== reference) list.insertBefore(group, reference);
+      } else if (group !== list.lastElementChild) {
+        list.appendChild(group);
+      }
+    });
+    const finishDrag = (e) => {
+      if (pointerId === null || e.pointerId !== pointerId) return;
+      try { head.releasePointerCapture(pointerId); } catch (err) { }
+      pointerId = null;
+      if (!dragging) return;
+      dragging = false;
+      group.classList.remove("dragging");
+      document.body.classList.remove("project-reordering");
+      suppressProjectHeadClick = true;
+      state.projectOrder = [...list.querySelectorAll(":scope > .proj")].map(g => g.dataset.projectKey).filter(Boolean);
+      saveProjectOrder();
+    };
+    head.addEventListener("pointerup", finishDrag);
+    head.addEventListener("pointercancel", finishDrag);
+  }
 
   function renderSessions() {
     const list = el("sessionList");
@@ -2192,33 +2309,33 @@ label.switch::after, label.switch::before { content: none !important; display: n
 
     const groups = new Map();
     state.sessions.forEach(s => {
-      const name = s.ProjectName || "未指定项目";
-      if (!groups.has(name)) groups.set(name, []);
-      groups.get(name).push(s);
+      const key = projectKeyOf(s);
+      if (!groups.has(key)) groups.set(key, { key, name: s.ProjectName || "未指定项目", folder: s.ProjectFolder || "", items: [] });
+      groups.get(key).items.push(s);
     });
 
-    const orderedNames = [...groups.keys()].sort((a, b) => {
-      if (a === state.activeProjectName) return -1;
-      if (b === state.activeProjectName) return 1;
-      const aLatest = Math.max(...groups.get(a).map(s => new Date(s.UpdatedAt).getTime() || 0));
-      const bLatest = Math.max(...groups.get(b).map(s => new Date(s.UpdatedAt).getTime() || 0));
-      return bLatest - aLatest;
-    });
+    const latestOf = (key) => Math.max(...groups.get(key).items.map(s => new Date(s.UpdatedAt).getTime() || 0));
+    const savedOrder = (state.projectOrder || []).filter(k => groups.has(k));
+    const missing = [...groups.keys()].filter(k => !savedOrder.includes(k))
+      .sort((a, b) => latestOf(b) - latestOf(a));
+    const orderedKeys = [...savedOrder, ...missing];
+    state.projectOrder = orderedKeys;
 
-    orderedNames.forEach(projectName => {
-      const items = groups.get(projectName);
-      const expanded = state.expandedProjects[projectName] !== undefined
-        ? state.expandedProjects[projectName] === true
-        : projectName === state.activeProjectName;
+    orderedKeys.forEach(key => {
+      const { name, folder, items } = groups.get(key);
+      const expanded = state.expandedProjects[name] !== undefined
+        ? state.expandedProjects[name] === true
+        : name === state.activeProjectName;
       const group = document.createElement("div");
       group.className = "proj" +
-        (projectName === state.activeProjectName ? " active" : "") +
-        (projectName === "未指定项目" ? " muted" : "");
+        (name === state.activeProjectName ? " active" : "") +
+        (name === "未指定项目" ? " muted" : "");
+      group.dataset.projectKey = key;
 
       const head = document.createElement("div");
       head.className = "proj-head";
-      head.title = (items[0].ProjectFolder || "") || projectName;
-      head.innerHTML = `${expanded ? ICON_CHEV_DOWN : ICON_CHEV_RIGHT}${ICON_FOLDER}<span class="proj-name">${escapeHtml(t(projectName))}</span>`;
+      head.title = folder || name;
+      head.innerHTML = `${expanded ? ICON_CHEV_DOWN : ICON_CHEV_RIGHT}${ICON_FOLDER}<span class="proj-name">${escapeHtml(t(name))}</span>${ICON_GRIP}`;
       // 悬停「共 N 次对话」时变为加号，点击在该项目中新建对话
       const count = document.createElement("span");
       count.className = "proj-count";
@@ -2226,14 +2343,14 @@ label.switch::after, label.switch::before { content: none !important; display: n
       count.innerHTML = `<span class="count-label">${escapeHtml(t("共 {0} 次对话", items.length))}</span><span class="count-add">＋</span>`;
       count.addEventListener("click", (e) => {
         e.stopPropagation();
-        const folder = items[0].ProjectFolder || "";
         if (!folder) { openProjectModal(); return; }
-        state.expandedProjects[projectName] = true;
+        state.expandedProjects[name] = true;
         postToHost("newSessionInProject", { folder });
       });
       head.appendChild(count);
       head.addEventListener("click", () => {
-        state.expandedProjects[projectName] = !expanded;
+        if (suppressProjectHeadClick) { suppressProjectHeadClick = false; return; }
+        state.expandedProjects[name] = !expanded;
         renderSessions();
       });
       // 右键项目名称：打开文件夹 / 删除项目
@@ -2241,11 +2358,12 @@ label.switch::after, label.switch::before { content: none !important; display: n
         e.preventDefault();
         e.stopPropagation();
         showProjectContextMenu(e.clientX, e.clientY, {
-          folder: items[0].ProjectFolder || "",
-          projectName: projectName,
+          folder: folder,
+          projectName: name,
           count: items.length
         });
       });
+      attachProjectDrag(head, group, list);
       group.appendChild(head);
 
       const sub = document.createElement("div");
@@ -2257,6 +2375,7 @@ label.switch::after, label.switch::before { content: none !important; display: n
         row.innerHTML = `<span class="sess-title" data-no-i18n="1" title="${escapeHtml(title)}">${escapeHtml(title)}</span><span class="sess-x" title="${escapeHtml(t("删除"))}">${ICON_X}</span>`;
         row.addEventListener("click", (e) => {
           if (e.target.closest && e.target.closest(".sess-x")) return;
+          markRecentProject(key);
           postToHost("loadSession", { sessionId: s.Id });
         });
         row.querySelector(".sess-x").addEventListener("click", (e) => {
@@ -2526,8 +2645,13 @@ label.switch::after, label.switch::before { content: none !important; display: n
     const btnDeny = card.querySelector('[data-act="deny"]');
     const label = card.querySelector('[data-act="state"]');
     const respond = (approved) => {
-      btnAllow.disabled = true; btnDeny.disabled = true;
-      label.textContent = approved ? t("已允许执行") : t("已拒绝");
+      // 审批后不再展示任何选项，直接替换为单一结果状态（已允许 / 已拒绝）
+      const ICON_OK = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>`;
+      const ICON_NO = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+      const actions = card.querySelector(".ap-actions");
+      actions.innerHTML = approved
+        ? `<span class="ap-resolved">${ICON_OK}<span>${escapeHtml(t("已允许"))}</span></span>`
+        : `<span class="ap-resolved denied">${ICON_NO}<span>${escapeHtml(t("已拒绝"))}</span></span>`;
       postToHost("resolveApproval", { approvalId: ev.ApprovalRequestId, approved });
     };
     btnAllow.addEventListener("click", () => respond(true));
@@ -2570,10 +2694,6 @@ label.switch::after, label.switch::before { content: none !important; display: n
     });
     state.currentTurn = null; state.lastTurn = null; state.currentAuthor = null;
     renderContextInLastTurn();
-    if (session.ExecutionMode && state.config) {
-      el("modeSelect").value = session.ExecutionMode;
-      syncModeLabel();
-    }
   }
 
   function setRunning(running) {
@@ -3089,7 +3209,18 @@ label.switch::after, label.switch::before { content: none !important; display: n
     });
   }
 
-  el("historyBtn").addEventListener("click", () => el("historySidebar").classList.toggle("open"));
+  el("sessionList").addEventListener("click", (e) => {
+    if (suppressProjectHeadClick) {
+      e.stopPropagation();
+      e.preventDefault();
+      suppressProjectHeadClick = false;
+    }
+  }, true);
+  el("historyBtn").addEventListener("click", () => {
+    const sidebar = el("historySidebar");
+    sidebar.classList.toggle("open");
+    if (sidebar.classList.contains("open")) onHistoryPanelOpened();
+  });
   el("sidebarNewBtn").addEventListener("click", () => openProjectModal());
   el("sendBtn").addEventListener("click", () => sendPrompt());
   el("stopBtn").addEventListener("click", () => {
@@ -3466,6 +3597,7 @@ label.switch::after, label.switch::before { content: none !important; display: n
   });
   window.addEventListener("blur", () => { hideProjectContextMenu(); hideModeMenu(); hideProfileMenu(); });
   initPanelResizers();
+  loadProjectOrder();
   applyTheme(state.theme);
   applyFontSize((state.config && state.config.FontSize) || "medium");
   applyLanguage(state.language);
@@ -3580,6 +3712,7 @@ label.switch::after, label.switch::before { content: none !important; display: n
         }
         if (firstInit) {
           if (window.innerWidth < 700) el("historySidebar").classList.remove("open");
+          if (el("historySidebar").classList.contains("open")) onHistoryPanelOpened();
           if (!state.projectFolder) openProjectModal();
           else if (msg.projectFolderExists === false) showProjectFolderMissingModal(state.projectFolder);
         }
@@ -3599,6 +3732,14 @@ label.switch::after, label.switch::before { content: none !important; display: n
         state.expandedProjects[state.activeProjectName] = true;
         loadTranscript(msg.session);
         renderProfileDropdowns();
+        // 加载其它模式的会话时同步顶栏模式与宿主配置，避免下拉显示与运行模式不一致
+        if (msg.session && msg.session.ExecutionMode && state.config &&
+            state.config.ExecutionMode !== msg.session.ExecutionMode) {
+          state.config.ExecutionMode = msg.session.ExecutionMode;
+          el("modeSelect").value = msg.session.ExecutionMode;
+          syncModeLabel();
+          postToHost("setMode", { mode: msg.session.ExecutionMode });
+        }
         renderSessions();
         break;
       }
@@ -3672,6 +3813,7 @@ label.switch::after, label.switch::before { content: none !important; display: n
           state.projectFolder = msg.folder || "";
           state.activeProjectName = msg.projectName || "未指定项目";
           state.expandedProjects[state.activeProjectName] = true;
+          markRecentProject(projectKeyOf({ ProjectFolder: state.projectFolder, ProjectName: state.activeProjectName }));
           if (state.config) state.config.ProjectFolder = state.projectFolder;
           el("projectModal").classList.remove("open");
           resetChatToEmpty();

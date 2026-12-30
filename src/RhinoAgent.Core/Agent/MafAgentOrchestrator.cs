@@ -40,8 +40,13 @@ public sealed class MafAgentOrchestrator
 
     public IReadOnlyList<AgentSessionSummary> ListSessions() => _sessionStore.List();
 
-    public AgentSessionData CreateNewSession(AgentExecutionMode mode, string? projectFolder = null, string? projectName = null)
+    public AgentSessionData CreateNewSession(
+        AgentExecutionMode mode,
+        string? projectFolder = null,
+        string? projectName = null,
+        bool persistEmpty = false)
     {
+        AgentSessionData result;
         lock (_sessionGate)
         {
             var folder = string.IsNullOrWhiteSpace(projectFolder) ? null : projectFolder.Trim();
@@ -61,7 +66,8 @@ public sealed class MafAgentOrchestrator
                         _activeMafSession = null;
                         _activeSessionMode = mode;
                         DeleteDuplicateEmptySessions(folder, name, persisted.Id);
-                        return persisted;
+                        result = persisted;
+                        goto PersistIfRequested;
                     }
                 }
                 _activeSessionData.ExecutionMode = mode;
@@ -70,7 +76,8 @@ public sealed class MafAgentOrchestrator
                 _activeMafSession = null;
                 _activeSessionMode = mode;
                 DeleteDuplicateEmptySessions(folder, name, _activeSessionData.Id);
-                return _activeSessionData;
+                result = _activeSessionData;
+                goto PersistIfRequested;
             }
 
             // 2) 本项目在历史记录中已有一个空对话 → 复用该空对话。
@@ -84,7 +91,8 @@ public sealed class MafAgentOrchestrator
                 _activeMafSession = null;
                 _activeSessionMode = mode;
                 DeleteDuplicateEmptySessions(folder, name, existing.Id);
-                return _activeSessionData;
+                result = _activeSessionData;
+                goto PersistIfRequested;
             }
 
             // 3) 真正新建空对话；同时清理同项目遗留的多余空对话。
@@ -98,8 +106,21 @@ public sealed class MafAgentOrchestrator
             };
             _activeMafSession = null;
             _activeSessionMode = mode;
-            return _activeSessionData;
+            result = _activeSessionData;
         }
+
+    PersistIfRequested:
+        // 点击「确定并新建项目」时立即落盘，让项目历史马上出现该项目与空对话，
+        // 而不必等到第一轮对话完成；复用空对话保证每个项目仍最多只有一条空记录。
+        if (persistEmpty)
+        {
+            lock (_sessionGate)
+            {
+                if (ReferenceEquals(_activeSessionData, result))
+                    _sessionStore.Save(result);
+            }
+        }
+        return result;
     }
 
     private static bool IsEmptySession(AgentSessionData s)
@@ -360,8 +381,11 @@ public sealed class MafAgentOrchestrator
             var agent = BuildAgent(config, profile, chatClient, mcpTools, extraInstructions);
 
             AgentSession session;
+            List<AgentTranscriptItem> priorTranscript;
+            bool modeChanged;
             lock (_sessionGate)
             {
+                priorTranscript = _activeSessionData.Transcript.ToList();
                 if (_activeSessionData.Transcript.Count == 0 && _activeSessionData.Title == "新建模会话")
                 {
                     _activeSessionData.Title = string.IsNullOrWhiteSpace(userMessage)
@@ -376,14 +400,22 @@ public sealed class MafAgentOrchestrator
                     AttachedImagesBase64 = images.Select(i => i.Base64).ToList()
                 });
 
-                if (_activeSessionMode != config.ExecutionMode)
+                modeChanged = _activeSessionMode != config.ExecutionMode;
+                if (modeChanged)
                 {
+                    // 不同执行模式对应不同的 MAF 工作流，不能复用旧会话；下方以文字记录重建上下文。
                     _activeMafSession = null;
                     _activeSessionMode = config.ExecutionMode;
                 }
             }
 
-            if (_activeMafSession != null)
+            bool freshMafSession = false;
+            if (modeChanged)
+            {
+                freshMafSession = true;
+                session = await agent.CreateSessionAsync(ct).ConfigureAwait(false);
+            }
+            else if (_activeMafSession != null)
             {
                 session = _activeMafSession;
             }
@@ -397,11 +429,13 @@ public sealed class MafAgentOrchestrator
                 }
                 catch
                 {
+                    freshMafSession = true;
                     session = await agent.CreateSessionAsync(ct).ConfigureAwait(false);
                 }
             }
             else
             {
+                freshMafSession = true;
                 session = await agent.CreateSessionAsync(ct).ConfigureAwait(false);
             }
 
@@ -425,8 +459,15 @@ public sealed class MafAgentOrchestrator
             }
             var userChatMessage = new ChatMessage(ChatRole.User, userContents);
 
+            // 切换执行模式后，不同工作流的 MAF 会话无法直接反序列化；此时用已持久化的
+            // 对话记录重建上下文，确保新模式的 Agent 仍能读取上一个模式的记录。
+            var runMessages = new List<ChatMessage>();
+            if (freshMafSession && priorTranscript.Count > 0)
+                runMessages.AddRange(BuildPriorTranscriptMessages(priorTranscript));
+            runMessages.Add(userChatMessage);
+
             var fullText = new StringBuilder();
-            await foreach (var update in agent.RunStreamingAsync([userChatMessage], session, cancellationToken: ct).ConfigureAwait(false))
+            await foreach (var update in agent.RunStreamingAsync(runMessages, session, cancellationToken: ct).ConfigureAwait(false))
             {
                 var author = string.IsNullOrWhiteSpace(update.AuthorName) ? agent.Name : update.AuthorName;
                 if (!string.IsNullOrEmpty(author) && author != lastAuthor)
@@ -556,7 +597,45 @@ public sealed class MafAgentOrchestrator
                   "Before writing Python/C# RhinoCommon code, call rhino_search_api_docs to confirm exact class/method signatures. " +
                   "Before gh_add_component, call gh_search_components. " +
                   "After QA analysis with issue object GUIDs, call rhino_focus_objects so the user can see the problem objects.\n");
+        sb.Append("Earlier conversation turns (including turns produced under a previous execution mode) are supplied in the " +
+                  "input messages; read them as context and continue the user's task instead of starting over.\n");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Reconstructs prior user/assistant turns as ChatMessages when the MAF session had to be
+    /// recreated (e.g. after switching execution modes), so no conversation context is lost.
+    /// </summary>
+    private static IEnumerable<ChatMessage> BuildPriorTranscriptMessages(IReadOnlyList<AgentTranscriptItem> transcript)
+    {
+        var items = transcript
+            .Where(x => (x.Role == "user" || x.Role == "assistant") && !string.IsNullOrWhiteSpace(x.Content))
+            .TakeLast(24)
+            .ToList();
+        if (items.Count == 0) yield break;
+
+        var totalChars = items.Sum(x => x.Content?.Length ?? 0);
+        const int maxChars = 16000;
+        if (totalChars > maxChars)
+        {
+            var kept = new List<AgentTranscriptItem>();
+            int chars = 0;
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                int len = items[i].Content?.Length ?? 0;
+                if (kept.Count > 0 && chars + len > maxChars) break;
+                kept.Add(items[i]);
+                chars += len;
+            }
+            kept.Reverse();
+            items = kept;
+        }
+
+        foreach (var item in items)
+        {
+            var role = item.Role == "user" ? ChatRole.User : ChatRole.Assistant;
+            yield return new ChatMessage(role, item.Content ?? string.Empty);
+        }
     }
 
     private AIAgent BuildAgent(
@@ -647,14 +726,20 @@ public sealed class MafAgentOrchestrator
 
                 var wf = AgentWorkflowBuilder
                     .CreateHandoffBuilderWith(coordinator)
-                    .WithHandoff(coordinator, designer, "Hand off direct Rhino 8 industrial modeling, NURBS surfacing, booleans, fillets, shelling, or Python geometry tasks.")
-                    .WithHandoff(coordinator, ghEngineer, "Hand off Grasshopper parametric definition authoring, slider setups, wiring, script components, solving, or baking.")
-                    .WithHandoff(coordinator, analyst, "Hand off read-only structural/geometric analysis: mass properties, curvature, draft angles, naked edges, or clash detection.")
-                    .WithHandoff(designer, analyst, "Hand off completed Rhino geometry to check solidity, curvature, draft angles, or interference.")
-                    .WithHandoff(ghEngineer, analyst, "Hand off completed Grasshopper/baked model for structural and geometric verification.")
-                    .WithHandoff(designer, coordinator, "Return to Coordinator when modeling is done or another specialist is needed.")
-                    .WithHandoff(ghEngineer, coordinator, "Return to Coordinator when Grasshopper workflow is done or another specialist is needed.")
-                    .WithHandoff(analyst, coordinator, "Return to Coordinator with final analysis report.")
+                    .WithHandoffInstructions(
+                        "You are one agent in a multi-agent system. To transfer the conversation to another specialist, call the " +
+                        "`handoff_to_*` function whose description matches that specialist (e.g. GH参数化 / Grasshopper parametric). " +
+                        "The handoff tool names are generated as handoff_to_1, handoff_to_2, ...; always read their descriptions before choosing. " +
+                        "Handoffs happen seamlessly in the background; never mention or narrate them to the user. " +
+                        "For any modeling, Grasshopper or QA task, call a handoff function instead of only replying with a plan.")
+                    .WithHandoff(coordinator, designer, "转交「工业造型」专家：Rhino 8 NURBS 建模、放样/扫掠、布尔、圆角、抽壳、Python 几何建模。")
+                    .WithHandoff(coordinator, ghEngineer, "转交「GH参数化」专家：Grasshopper 参数化建图、组件搜索、滑块、批量连线、Python3/C# 脚本节点、求解自检与 Bake。")
+                    .WithHandoff(coordinator, analyst, "转交「结构/几何质检」专家：体积/惯性矩、曲率、拔模角、裸边、干涉/间隙分析。")
+                    .WithHandoff(designer, analyst, "转交「结构/几何质检」专家：检查已完成 Rhino 几何的闭合性、曲率、拔模角或干涉。")
+                    .WithHandoff(ghEngineer, analyst, "转交「结构/几何质检」专家：检查已完成 Grasshopper/Bake 模型的结构与几何质量。")
+                    .WithHandoff(designer, coordinator, "返回「总控规划」：建模完成或需要其它专家接手。")
+                    .WithHandoff(ghEngineer, coordinator, "返回「总控规划」：Grasshopper 流程完成或需要其它专家接手。")
+                    .WithHandoff(analyst, coordinator, "返回「总控规划」：提交最终质检报告。")
                     .EmitAgentResponseUpdateEvents(true)
                     .WithName("RhinoAgentHandoff")
                     .Build();

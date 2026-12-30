@@ -158,11 +158,13 @@ public sealed class MafAgentOrchestratorTests : IDisposable
         cfg.ExecutionMode = AgentExecutionMode.MultiAgentHandoff;
         cfg.ApproveAllOperations = false;
 
+        var sawHandoffTool = false;
         var llm = new FuncLlmClient((req, _) =>
         {
             var handoffTool = req.Tools.FirstOrDefault(t =>
                 t.Name.StartsWith("handoff_to_", StringComparison.OrdinalIgnoreCase) &&
                 t.Description.Contains("Grasshopper", StringComparison.OrdinalIgnoreCase));
+            if (handoffTool != null) sawHandoffTool = true;
 
             var alreadyHandedOff = req.Messages.Any(m => m.Role == LlmRole.Tool);
             if (handoffTool != null && !alreadyHandedOff)
@@ -179,8 +181,38 @@ public sealed class MafAgentOrchestratorTests : IDisposable
         var events = new List<AgentUiEvent>();
         var reply = await orch.RunTurnAsync("搭一个 GH 参数化桁架", cfg, host.Client!, ev => events.Add(ev), overrideLlmClient: llm);
 
+        Assert.True(sawHandoffTool, "MAF handoff_to_* tools must be exposed to the model");
         Assert.Contains("完成", reply);
         Assert.Contains(events, e => e.Kind == AgentEventKind.TextDelta);
+        Assert.Contains(llm.CapturedRequests, r => r.Messages.Any(m =>
+            m.Role == LlmRole.System && m.Content.Contains("GH参数化 (Grasshopper Parametric Engineer)")));
+    }
+
+    [Fact]
+    public async Task SwitchingExecutionMode_KeepsPreviousModeConversationContext()
+    {
+        var bridge = new FakeRhinoBridge();
+        await using var host = new McpBridgeHost(bridge);
+        await host.StartAsync();
+
+        var store = new SessionStore(_tempDir);
+        var orch = new MafAgentOrchestrator(store);
+        var cfg = AgentConfig.CreateDefault();
+        cfg.ExecutionMode = AgentExecutionMode.MultiAgentHandoff;
+
+        var llm = new FuncLlmClient((req, _) => new LlmChatResponse
+        {
+            Text = req.Messages.Any(m => m.Content.Contains("第二轮")) ? "第二轮答复" : "第一轮总控答复"
+        });
+
+        await orch.RunTurnAsync("第一轮总控请求", cfg, host.Client!, _ => { }, overrideLlmClient: llm);
+
+        cfg.ExecutionMode = AgentExecutionMode.SingleAgent;
+        await orch.RunTurnAsync("第二轮改用单智能体", cfg, host.Client!, _ => { }, overrideLlmClient: llm);
+
+        var last = llm.CapturedRequests[^1];
+        Assert.Contains(last.Messages, m => m.Content.Contains("第一轮总控请求"));
+        Assert.Contains(last.Messages, m => m.Content.Contains("第一轮总控答复"));
     }
 
     public void Dispose()

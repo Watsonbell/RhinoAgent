@@ -37,6 +37,23 @@ public sealed class SessionUniquenessTests : IDisposable
     }
 
     [Fact]
+    public void CreateNewSession_WithPersistEmpty_AppearsInHistoryImmediately()
+    {
+        var store = new SessionStore(_tempDir);
+        store.Configure([], null);
+        var orch = new MafAgentOrchestrator(store);
+
+        var created = orch.CreateNewSession(AgentExecutionMode.MultiAgentHandoff, null, "新项目", persistEmpty: true);
+        Assert.Single(store.List());
+        Assert.Equal(created.Id, store.List()[0].Id);
+
+        // Repeated confirmation for the same project still yields a single empty conversation
+        var again = orch.CreateNewSession(AgentExecutionMode.SingleAgent, null, "新项目", persistEmpty: true);
+        Assert.Equal(created.Id, again.Id);
+        Assert.Single(store.List());
+    }
+
+    [Fact]
     public void PersistedEmptySessions_AreDeduplicatedAndReused()
     {
         var store = new SessionStore(_tempDir);

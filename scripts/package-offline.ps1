@@ -1,6 +1,6 @@
 ﻿param(
     [string]$Configuration = "Release",
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.0.1",
     [string]$RhinoInstallDir = "D:\Programs\Rhino 8",
     # 覆盖部署到稳定的平铺目录（不经过 yak 多版本目录），见 README「覆盖更新」
     [switch]$Install,

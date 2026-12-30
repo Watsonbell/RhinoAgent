@@ -217,11 +217,12 @@ public sealed class AgentRuntimeImpl : IAgentRuntime
     public Task<AgentSessionData?> LoadSessionAsync(string sessionId, CancellationToken ct = default)
         => Task.FromResult(_orchestrator.LoadSession(sessionId));
 
-    public Task<AgentSessionData> CreateNewSessionAsync(CancellationToken ct = default)
+    public Task<AgentSessionData> CreateNewSessionAsync(bool persistEmpty = false, CancellationToken ct = default)
         => Task.FromResult(_orchestrator.CreateNewSession(
             _currentConfig.ExecutionMode,
             _currentConfig.ProjectFolder,
-            SessionStore.DeriveProjectName(_currentConfig.ProjectFolder)));
+            SessionStore.DeriveProjectName(_currentConfig.ProjectFolder),
+            persistEmpty));
 
     public Task DeleteSessionAsync(string sessionId, CancellationToken ct = default)
     {

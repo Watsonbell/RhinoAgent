@@ -344,7 +344,7 @@ public sealed class RhinoAgentPanel : Panel
                     var (success, message) = await plugin.Runtime.SetProjectFolderAsync(folder);
                     if (success)
                     {
-                        await plugin.Runtime.CreateNewSessionAsync();
+                        await plugin.Runtime.CreateNewSessionAsync(persistEmpty: true);
                         await SendToWebAsync(new { type = "sessionLoaded", session = (object?)null });
                     }
                     var cfg = plugin.Runtime.CurrentConfig;
@@ -406,7 +406,7 @@ public sealed class RhinoAgentPanel : Panel
                             break;
                         }
                     }
-                    await plugin.Runtime.CreateNewSessionAsync();
+                    await plugin.Runtime.CreateNewSessionAsync(persistEmpty: true);
                     var projectName = DeriveProjectName(plugin.Runtime.CurrentConfig.ProjectFolder);
                     await SendToWebAsync(new
                     {

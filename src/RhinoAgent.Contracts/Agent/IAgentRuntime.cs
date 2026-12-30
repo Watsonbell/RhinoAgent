@@ -119,7 +119,7 @@ public interface IAgentRuntime : IAsyncDisposable
 
     IReadOnlyList<AgentSessionSummary> ListSessions();
     Task<AgentSessionData?> LoadSessionAsync(string sessionId, CancellationToken ct = default);
-    Task<AgentSessionData> CreateNewSessionAsync(CancellationToken ct = default);
+    Task<AgentSessionData> CreateNewSessionAsync(bool persistEmpty = false, CancellationToken ct = default);
     Task DeleteSessionAsync(string sessionId, CancellationToken ct = default);
     /// <summary>
     /// Deletes all history records that belong to the project (folder match; falls back to

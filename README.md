@@ -4,7 +4,7 @@
 
 面向 **Rhino 8**（Windows 10 / Windows 11，.NET 8）的自包含本地 AI Agent 插件，偏重**工业造型**与**结构/几何分析**，同时支持直接操控 Rhino 建模与 Grasshopper 参数化设计。
 
-> 当前版本：**v1.0.0**。可在 GitHub Releases 下载 `rhino-agent-1.0.0-rh8_30-win.yak` 离线安装，或按下方步骤从源码构建。
+> 当前版本：**v1.0.1**。可在 GitHub Releases 下载 `rhino-agent-1.0.1-rh8_30-win.yak` 离线安装，或按下方步骤从源码构建。
 
 ## 核心特点
 
@@ -21,10 +21,10 @@
 dotnet test
 
 # 构建并输出自包含离线插件包（含 .yak）
-powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.1
 
 # 覆盖更新（推荐日常开发使用，见下方「覆盖更新」）
-powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.0 -Install
+powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.1 -Install
 ```
 
 首次安装：在 Rhino 8 中输入 `PlugInManager` 加载 `dist\RhinoAgent\RhinoAgent.rhp`，然后执行命令 `RhinoAgent` 打开面板即可使用。
@@ -38,15 +38,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 
 ```powershell
 # 1. 完全关闭 Rhino 8
 # 2. 重新构建并覆盖部署（脚本会先检测 Rhino 进程，并清理旧 yak 包目录）
-powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.0 -Install
+powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.1 -Install
 # 3. 重新打开 Rhino 8，新版本立即生效
 ```
 
 - 首次从 `.yak` 切换到平铺目录时需做一次：`PlugInManager` → 卸载旧 `rhino-agent`（若仍在列表）→ 安装 `%APPDATA%\McNeel\Rhinoceros\8.0\Plug-ins\RhinoAgent\RhinoAgent.rhp`；之后每次 `-Install` 覆盖 + 重启 Rhino 即可。
-- 只改了前端时甚至无需重启：插件优先读取磁盘上的 `ui\index.html`（内嵌副本仅作兜底），覆盖该文件后重新打开面板即生效；右侧面板标签名 `Rhino Agent` 后会显示当前版本号（如 `Rhino Agent v1.0.0`），悬停可查看版本与前端来源，便于确认是否已更新。
+- 只改了前端时甚至无需重启：插件优先读取磁盘上的 `ui\index.html`（内嵌副本仅作兜底），覆盖该文件后重新打开面板即生效；右侧面板标签名 `Rhino Agent` 后会显示当前版本号（如 `Rhino Agent v1.0.1`），悬停可查看版本与前端来源，便于确认是否已更新。
 - `.yak` 仍会生成，供分发给他人或 `PackageManager` 离线安装；自定义插件建议使用 `-Install`。
 
-## 扩展能力（v1.0.0）
+## 扩展能力（v1.0.1）
 
 - **全局 / 项目 Skills**：`设置 → Skills 技能` 分为「全局 Skills」（保存在本机配置，**始终启用**并对所有项目生效；只能从文件导入，不支持手动填写或编辑，可逐个启用/停用、移除，点击保存配置生效）与「项目 Skills」（保存于 `<项目>\RhinoAgent\skills\`，仅该项目加载并注入 Agent 指令，可在界面新建/编辑/导入/删除，保存后立即生效）；项目历史中右键项目名 →「项目 Skill」可直接跳转到该项目的项目 Skills 管理。
 - **项目记忆**：`<项目>\RhinoAgent\memory.md` 每轮自动注入；`/记住 <约定>` 追加、`/记忆` 查看，或在 `设置 → 项目与能力` 直接编辑。

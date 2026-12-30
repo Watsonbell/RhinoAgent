@@ -198,7 +198,9 @@ public sealed class MeaiChatClientAdapter : IChatClient
         {
             foreach (var tool in options.Tools)
             {
-                if (tool is AIFunction fn)
+                // MAF handoff tools are AIFunctionDeclaration instances (not invocable AIFunction),
+                // so match the declaration base to keep handoff_to_* tools visible to the model.
+                if (tool is AIFunctionDeclaration fn)
                 {
                     toolDefs.Add(new LlmToolDefinition(
                         fn.Name,
