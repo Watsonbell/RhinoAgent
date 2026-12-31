@@ -7,7 +7,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>RhinoAgent</AssemblyName>
     <RootNamespace>RhinoAgent.Plugin</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <!-- 保持 InformationalVersion 与 yak manifest 版本严格一致（不带 +git 哈希），避免 Yak 版本警告 -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <TargetExt>.rhp</TargetExt>

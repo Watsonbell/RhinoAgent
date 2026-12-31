@@ -4,7 +4,7 @@
 
 A self-contained local AI Agent plugin for **Rhino 8** (Windows 10 / Windows 11, .NET 8), focused on **industrial styling** and **structural / geometric analysis**, supporting both direct Rhino modeling control and Grasshopper parametric design.
 
-> Current version: **v1.0.1**. Download `rhino-agent-1.0.1-rh8_30-win.yak` from GitHub Releases for offline installation, or build from source with the steps below.
+> Current version: **v1.0.2**. Download `rhino-agent-1.0.2-rh8_30-win.yak` from GitHub Releases for offline installation, or build from source with the steps below.
 
 ## Highlights
 
@@ -21,10 +21,10 @@ A self-contained local AI Agent plugin for **Rhino 8** (Windows 10 / Windows 11,
 dotnet test
 
 # Build a self-contained offline plugin package (including .yak)
-powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.1
+powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.2
 
 # Overwrite update (recommended for daily development; see "Overwrite Updates" below)
-powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.1 -Install
+powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.2 -Install
 ```
 
 First-time install: in Rhino 8, run `PlugInManager` and load `dist\RhinoAgent\RhinoAgent.rhp`, then run the command `RhinoAgent` to open the panel.
@@ -38,15 +38,15 @@ That is why this project uses a **fixed flat directory + overwrite deployment**:
 ```powershell
 # 1. Fully close Rhino 8
 # 2. Rebuild and overwrite-deploy (the script checks for a running Rhino process and cleans legacy yak package directories)
-powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.1 -Install
+powershell -ExecutionPolicy Bypass -File .\scripts\package-offline.ps1 -Version 1.0.2 -Install
 # 3. Reopen Rhino 8 — the new version takes effect immediately
 ```
 
 - Switching from `.yak` to the flat directory for the first time requires a one-time step: `PlugInManager` → uninstall the old `rhino-agent` (if still listed) → install `%APPDATA%\McNeel\Rhinoceros\8.0\Plug-ins\RhinoAgent\RhinoAgent.rhp`. After that, each update is just `-Install` overwrite + restart Rhino.
-- Frontend-only changes don't even need a restart: the plugin prefers reading `ui\index.html` from disk (the embedded copy is only a fallback), so overwriting that file and reopening the panel takes effect. The right-hand panel tab shows the current version after `Rhino Agent` (e.g. `Rhino Agent v1.0.1`); hover to see the version and frontend source, so you can confirm the update took effect.
+- Frontend-only changes don't even need a restart: the plugin prefers reading `ui\index.html` from disk (the embedded copy is only a fallback), so overwriting that file and reopening the panel takes effect. The right-hand panel tab shows the current version after `Rhino Agent` (e.g. `Rhino Agent v1.0.2`); hover to see the version and frontend source, so you can confirm the update took effect.
 - `.yak` is still produced for distribution or offline `PackageManager` installation; for your own plugin, `-Install` is recommended.
 
-## Extended Capabilities (v1.0.1)
+## Extended Capabilities (v1.0.2)
 
 - **Global / Project Skills**: `Settings → Skills` has two scopes. **Global Skills** are stored in the local config, are **always enabled**, and apply to all projects; they can only be imported from files (no manual authoring or editing), can be enabled/disabled or removed individually, and take effect when you save the config. **Project Skills** are stored in `<project>\RhinoAgent\skills\`, loaded only for that project and injected into the agent instructions; you can create/edit/import/delete them in the UI, and they take effect immediately on save. In project history, right-click a project name → "Project Skills" jumps straight to that project's Skills management.
 - **Project memory**: `<project>\RhinoAgent\memory.md` is injected automatically every turn; `/记住 <note>` appends, `/记忆` views, or edit it directly under `Settings → Project & Capabilities`.
