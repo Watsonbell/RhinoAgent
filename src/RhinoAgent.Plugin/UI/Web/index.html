@@ -61,7 +61,11 @@
 
   --ease-out:cubic-bezier(.2,.85,.25,1);
   --dur-fast:110ms;
+  --dur-drag:85ms;
   --dur-mid:170ms;
+
+  --cursor-grab:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='%23fff' stroke='%231b2738' stroke-width='1.4' stroke-linejoin='round'%3E%3Crect x='8.2' y='6.2' width='3' height='11' rx='1.5'/%3E%3Crect x='11.8' y='4.2' width='3' height='13' rx='1.5'/%3E%3Crect x='15.4' y='5.2' width='3' height='12' rx='1.5'/%3E%3Crect x='19' y='7.2' width='2.8' height='10' rx='1.4'/%3E%3Cpath d='M8.2 15v3.2c0 3.8 3 6.8 6.8 6.8h1.8c3.2 0 5.8-2.4 6.1-5.6l.3-2.5c.2-1.4-.9-2.6-2.3-2.4-1 .1-1.7.8-1.8 1.8l-.2 1.5V15z'/%3E%3Cpath d='M8.2 17.4l-3-2.7c-1.1-1-2.8-.9-3.8.2-.9 1.1-.8 2.8.3 3.8l3.3 3'/%3E%3C/g%3E%3C/svg%3E") 12 10, grab, pointer;
+  --cursor-grabbing:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='%23fff' stroke='%231b2738' stroke-width='1.4' stroke-linejoin='round'%3E%3Crect x='8.5' y='9' width='3' height='7' rx='1.5'/%3E%3Crect x='12' y='7.6' width='3' height='8.4' rx='1.5'/%3E%3Crect x='15.5' y='8.2' width='3' height='7.8' rx='1.5'/%3E%3Crect x='19' y='9.6' width='2.8' height='6.4' rx='1.4'/%3E%3Cpath d='M8.5 14.5v3.2c0 3.7 3 6.7 6.7 6.7h1.9c3.2 0 5.8-2.4 6.1-5.5l.2-1.9c.2-1.3-.8-2.4-2.1-2.3-1 .1-1.7.8-1.8 1.8l-.1 1V14.5z'/%3E%3C/g%3E%3C/svg%3E") 12 11, grabbing, grab, pointer;
 }
 [data-theme="dark"]{
   --bg:#0B1017;
@@ -201,9 +205,9 @@ button{font-family:inherit;}
 }
 .sb-new .ic{width:12px;height:12px;}
 .sb-list{flex:1;min-height:0;overflow:hidden;padding:4px 8px 12px;display:flex;flex-direction:column;gap:2px;}
-.proj{border-radius:10px;}
+.proj{border-radius:10px;cursor:var(--cursor-grab);}
 .proj-head{
-  display:flex;align-items:center;gap:7px;height:34px;padding:0 8px;border-radius:9px;cursor:pointer;
+  display:flex;align-items:center;gap:7px;height:34px;padding:0 8px;border-radius:9px;cursor:var(--cursor-grab);
   color:var(--secondary);font-size:12.8px;font-weight:600;
 }
 .proj-head .ic.folder{width:15px;height:15px;color:var(--tertiary);}
@@ -685,8 +689,11 @@ button.theme-card { cursor: pointer; }
 .sess-x { background: transparent; border: none; padding: 0; cursor: pointer; }
 .sess-x:hover { color: var(--red-ink); }
 .proj.muted .proj-head { color: var(--tertiary); }
-.proj-head { cursor: grab; touch-action: none; }
+.proj-head, .proj-head * { cursor: var(--cursor-grab); }
+.proj-head { touch-action: none; }
+.proj .sess, .proj .sess * { cursor: pointer; }
 .proj-head.pressing { transform: scale(.985); background: var(--surface-3); }
+.proj-head.pressing, .proj-head.pressing * { cursor: var(--cursor-grabbing); }
 .proj { transition: opacity .16s ease; }
 .proj.dragging {
   position: relative; z-index: 6; border-radius: 10px;
@@ -697,11 +704,12 @@ button.theme-card { cursor: pointer; }
   box-shadow: 0 0 0 1px var(--accent-border), 0 10px 28px rgba(0,0,0,.48);
 }
 .proj.dragging .proj-head {
-  cursor: grabbing; background: var(--accent-tint); color: var(--ink);
+  background: var(--accent-tint); color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--accent-border);
 }
+.proj.dragging .proj-head, .proj.dragging .proj-head * { cursor: var(--cursor-grabbing); }
 .proj.dragging .proj-head .ic.folder, .proj.dragging .proj-head .proj-chev, .proj.dragging .proj-grip { color: var(--accent); }
-.proj.shifting { transition: transform var(--dur-fast) var(--ease-out); will-change: transform; }
+.proj.shifting { transition: transform var(--dur-drag) var(--ease-out); will-change: transform; }
 .proj.settling { transition: transform var(--dur-mid) var(--ease-out), opacity var(--dur-mid) var(--ease-out); will-change: transform; }
 .proj.just-moved > .proj-head { animation: proj-settle .42s ease-out; }
 @keyframes proj-settle {
@@ -714,9 +722,9 @@ button.theme-card { cursor: pointer; }
 .proj-drop-indicator {
   flex: 0 0 0px; height: 0; position: relative; z-index: 5;
   margin: -1px 10px; pointer-events: none;
-  opacity: 0; transition: opacity .12s ease;
+  opacity: 0; transform: translateY(-2px); transition: opacity .28s ease, transform .28s ease;
 }
-.proj-drop-indicator.show { opacity: 1; }
+.proj-drop-indicator.show { opacity: 1; transform: translateY(0); }
 .proj-drop-indicator::before {
   content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px;
   border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring);
@@ -726,7 +734,7 @@ button.theme-card { cursor: pointer; }
   border-radius: 50%; background: var(--accent); border: 2px solid var(--sidebar); box-sizing: border-box;
 }
 body.project-reordering .proj:not(.dragging) { opacity: .82; }
-body.project-reordering .proj-head { cursor: grabbing; }
+body.project-reordering .proj-head, body.project-reordering .proj-head * { cursor: var(--cursor-grabbing); }
 body.project-reordering .proj-sessions { user-select: none; }
 
 /* ---------- main / chat / welcome ---------- */
@@ -895,9 +903,6 @@ label.switch::after, label.switch::before { content: none !important; display: n
 .sheet {
   width: min(760px, calc(100vw - 24px)); height: min(820px, calc(100vh - 24px)); max-height: none;
 }
-#settingsModal[data-tab="skills"] .sheet { height: min(800px, calc(100vh - 24px)); }
-#settingsModal[data-tab="appearance"] .sheet { height: min(660px, calc(100vh - 24px)); }
-#settingsModal[data-tab="caps"] .sheet { height: min(700px, calc(100vh - 24px)); }
 .sheet-main { min-width: 0; }
 .sheet-body { overflow-y: auto; overflow-x: hidden; }
 .rail-item { flex: none; }
@@ -2338,6 +2343,7 @@ label.switch::after, label.switch::before { content: none !important; display: n
   function attachProjectDrag(head, group, list) {
     let pointerId = null;
     let startY = 0;
+    let startAnchorY = 0;
     let lastClientY = 0;
     let grabOffset = 0;
     let dragging = false;
@@ -2346,6 +2352,8 @@ label.switch::after, label.switch::before { content: none !important; display: n
     let indicator = null;
     let shifters = [];
     let settleTimer = 0;
+    let indicatorTimer = 0;
+    let indicatorTarget = null;
     const appliedShift = new Map();
 
     const getGroups = () => [...list.querySelectorAll(":scope > .proj")];
@@ -2358,8 +2366,28 @@ label.switch::after, label.switch::before { content: none !important; display: n
       }
       return indicator;
     }
+    function hideIndicator() {
+      clearTimeout(indicatorTimer);
+      indicatorTimer = 0;
+      indicatorTarget = null;
+      if (indicator) indicator.classList.remove("show");
+    }
     function clearIndicator() {
+      hideIndicator();
       if (indicator) { indicator.remove(); indicator = null; }
+    }
+    // 蓝线延迟出现：短暂停留在落点后才显示，避免拖动一开始就闪烁
+    function scheduleIndicator(reference) {
+      const line = ensureIndicator();
+      const target = reference || null;
+      if (line.nextElementSibling !== target) list.insertBefore(line, target);
+      if (indicatorTarget === target && indicatorTimer) return;
+      hideIndicator();
+      indicatorTarget = target;
+      indicatorTimer = setTimeout(() => {
+        indicatorTimer = 0;
+        if (dragging && indicator) indicator.classList.add("show");
+      }, 180);
     }
     // 统一 FLIP：从松手瞬间的真实视觉位置平滑滑到最终布局，消除归位跳动
     function settleFrom(visualBefore, withGroupLift) {
@@ -2394,13 +2422,15 @@ label.switch::after, label.switch::before { content: none !important; display: n
       const siblings = getSiblings();
       const from = getGroups().indexOf(group);
       const groupH = group.offsetHeight;
-      // 以指针位置为准，刚进入目标项目顶部 10px 即让位，响应更灵敏
+      // 方向感知的提前让位：按拖动方向把判定线向手势方向前移，上下都更跟手
       const anchorY = clientY - Math.min(grabOffset * 0.25, 6);
+      const dir = Math.max(-1, Math.min(1, (anchorY - startAnchorY) / 22));
       let to = siblings.length;
       for (let i = 0; i < siblings.length; i++) {
         const r = siblings[i].getBoundingClientRect();
         const naturalTop = r.top - (appliedShift.get(siblings[i]) || 0);
-        if (naturalTop + Math.min(r.height * 0.25, 10) > anchorY) { to = i; break; }
+        const trigger = naturalTop + r.height / 2 - dir * Math.min(r.height * 0.5, 18);
+        if (trigger > anchorY) { to = i; break; }
       }
       targetIndex = to;
 
@@ -2427,12 +2457,9 @@ label.switch::after, label.switch::before { content: none !important; display: n
       const dy = (clientY - grabOffset) - naturalTop;
       group.style.transform = `translate3d(0px, ${dy.toFixed(1)}px, 0px) scale(1.012)`;
 
-      // 落点指示线插在目标兄弟前；高度 0 的负边距不改变列表间距
-      if (to === from) { clearIndicator(); return; }
-      const line = ensureIndicator();
-      const reference = to < siblings.length ? siblings[to] : null;
-      if (line.nextElementSibling !== reference) list.insertBefore(line, reference);
-      line.classList.add("show");
+      // 落点指示线插在目标兄弟前，延迟 180ms 出现；高度 0 的负边距不改变列表间距
+      if (to === from) { hideIndicator(); return; }
+      scheduleIndicator(to < siblings.length ? siblings[to] : null);
     }
     function autoScrollStep() {
       if (!dragging) { autoScrollRaf = 0; return; }
@@ -2501,6 +2528,7 @@ label.switch::after, label.switch::before { content: none !important; display: n
       startY = e.clientY;
       lastClientY = e.clientY;
       grabOffset = startY - group.getBoundingClientRect().top;
+      startAnchorY = startY - Math.min(grabOffset * 0.25, 6);
       dragging = false;
       targetIndex = -1;
       head.classList.add("pressing");
@@ -2510,7 +2538,7 @@ label.switch::after, label.switch::before { content: none !important; display: n
       if (pointerId === null || e.pointerId !== pointerId) return;
       lastClientY = e.clientY;
       if (!dragging) {
-        if (Math.abs(e.clientY - startY) < 4) return;
+        if (Math.abs(e.clientY - startY) < 3) return;
         dragging = true;
         head.classList.remove("pressing");
         document.body.classList.add("project-reordering");
